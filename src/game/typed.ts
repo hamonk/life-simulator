@@ -53,10 +53,17 @@ function choiceTones(s: GameState, c: Choice): Record<Tone, number> {
 export function matchChoice(s: GameState, text: string, choices: Choice[]): number {
   const norm = (t: string) => t.toLowerCase().replace(/\*[^*]+\*/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
   const typed = norm(text);
-  const negated = /\b(no|not|nah|never|don t|won t|can t)\b/.test(typed);
-  const exact = !typed ? -1 : choices.findIndex((c) => {
+  // A choice's own words inside what you typed count as picking it, unless you negated them ("no deal", "won't chicken out").
+  let exact = -1;
+  let exactLen = 0;
+  if (typed) choices.forEach((c, i) => {
     const ct = norm(fmt(c.text, s));
-    return ct === typed || (!negated && ct.includes(" ") && ` ${typed} `.includes(` ${ct} `));
+    if (!ct || ct.length <= exactLen) return;
+    const at = ` ${typed} `.indexOf(` ${ct} `);
+    if (at < 0) return;
+    if (/\b(no|not|nah|never|don t|won t|can t|wouldn t)\s*$/.test(typed.slice(0, at))) return;
+    exact = i;
+    exactLen = ct.length;
   });
   if (exact >= 0) return exact;
   const tw = new Set(words(text));

@@ -287,7 +287,7 @@ export class World {
     const hitsActor = (x: number, z: number) => {
       if (!others) return false;
       for (const a of this.actors.values()) {
-        if (!a.active || a.h.root === obj) continue;
+        if (!a.active || a.h.root === obj || a.id === this.follower) continue;
         const q = a.h.root.position;
         if (Math.hypot(q.x - x, q.z - z) < R * 1.8 && Math.hypot(q.x - p.x, q.z - p.z) >= Math.hypot(q.x - x, q.z - z)) return true;
       }

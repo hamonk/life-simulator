@@ -32,6 +32,8 @@ export interface QuestTalk {
 const f = (k: string) => (s: GameState) => !!s.flags[k];
 const count = (s: GameState, prefix: string) => s.used.filter((k) => k.startsWith(prefix)).length;
 const tablesTried = (s: GameState) => ["popular", "athletes", "brains", "creatives", "corner"].filter((t) => isUsed(s, `table:${t}`)).length;
+/** The election result is announced on the morning of Day 7. */
+const afterElection = (s: GameState) => s.day > 7 || (s.day === 7 && s.phase > 0);
 const metPeople = (s: GameState) => CAST.filter((c) => s.used.some((k) => k.startsWith(`met:${c.id}:`))).length;
 
 export const QUESTS: Quest[] = [
@@ -44,13 +46,13 @@ export const QUESTS: Quest[] = [
   { id: "election", arc: "intro", title: "Class president", blurb: "Sophia's running. Back her campaign, or run against her.", starts: f("supports_sophia"),
     steps: [
       { text: "Get 3 people to promise their vote", done: (s) => count(s, "vote:") >= 3 },
-      { text: "Win the election (Day 7)", done: (s) => s.day >= 7 && rel(s, "sophia").friend >= 5 },
-    ], failed: (s) => s.day >= 7 && rel(s, "sophia").friend < 5, reward: [{ npc: "sophia", friend: 8, log: "Quest complete: Sophia won, and she knows you helped." }] },
+      { text: "Win the election (Day 7)", done: afterElection },
+    ], failed: (s) => afterElection(s) && count(s, "vote:") < 3, reward: [{ npc: "sophia", friend: 8, log: "Quest complete: Sophia won, and she knows you helped." }] },
   { id: "campaign", arc: "intro", title: "Run for president", blurb: "You're running against Sophia. You need votes.", starts: f("ran_for_president"),
     steps: [
       { text: (s) => `Win over voters in conversation (${Math.min(4, count(s, "vote:"))}/4)`, done: (s) => count(s, "vote:") >= 4 },
       { text: "Win the election (Day 7)", done: (s) => !!s.flags.president },
-    ], failed: (s) => s.day >= 7 && !s.flags.president, reward: [{ popularity: 6, log: "Quest complete: you're class president." }] },
+    ], failed: (s) => afterElection(s) && !s.flags.president, reward: [{ popularity: 6, log: "Quest complete: you're class president." }] },
   { id: "ava", arc: "intro", title: "The new girl", blurb: "Ava doesn't know anyone. You could change that.", starts: f("helped_ava"),
     steps: [
       { text: "Sit with Ava at lunch", done: (s) => isUsed(s, "table:corner") || !!s.flags.ava_lunch_with },
@@ -68,8 +70,8 @@ export const QUESTS: Quest[] = [
       { text: "Ask Ethan about when the posts go up", done: f("clue_times") },
       { text: "Ask Marcus what he saw in the locker room", done: f("clue_phone") },
       { text: "Ask Chloe about the photos", done: f("clue_angle") },
-      { text: "Name the culprit (Day 8)", done: f("report_named") },
-    ], failed: (s) => s.day > 8 && !s.flags.report_named, reward: [{ popularity: 5, drama: 3, log: "Quest complete: you unmasked the Hallway Report." }] },
+      { text: "Name the culprit (Day 8)", done: (s) => s.flags.report_named === "liam" },
+    ], failed: (s) => (!!s.flags.report_named && s.flags.report_named !== "liam") || (s.day > 8 && !s.flags.report_named), reward: [{ popularity: 5, drama: 3, log: "Quest complete: you unmasked the Hallway Report." }] },
   { id: "tryouts", arc: "sophomore", title: "Make varsity", blurb: "Varsity tryouts are Day 6 in gym. Zoe and Marcus will train you.", starts: f("tryouts_on"),
     steps: [
       { text: "Train with Zoe or Marcus after school (club)", done: (s) => isUsed(s, "club:zoe") || isUsed(s, "club:marcus") },
@@ -214,5 +216,8 @@ export function activeQuests(s: GameState) {
 export const stepText = (s: GameState, t: Text) => fmt(t, s);
 /** Quests that belong to one semester are cleared so the next year's versions can start fresh. */
 export function resetSemesterQuests(s: GameState) {
-  for (const q of QUESTS) if (q.arc === "any") delete s.quests[q.id];
+  for (const q of QUESTS) {
+    if (q.arc === "any") delete s.quests[q.id];
+    else if (s.quests[q.id] === "active") s.quests[q.id] = "failed";
+  }
 }

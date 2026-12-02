@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Hallways — High School Life Sim</title>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="labels"></div>
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="clock"><div id="hud-day"></div><div id="hud-period"></div></div>
+        <div class="objective" id="hud-objective"></div>
+        <div class="hud-buttons">
+          <button id="btn-phone" class="round" title="Phone"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg></button>
+          <button id="btn-menu" class="round" title="Menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
+        </div>
+      </div>
+      <div id="joystick" class="joystick"><div class="knob"></div></div>
+      <div class="zoom"><button id="zoom-in" class="round small">+</button><button id="zoom-out" class="round small">−</button></div>
+      <button id="action" class="action hidden"></button>
+      <div id="toasts"></div>
+    </div>
+    <div id="screen"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

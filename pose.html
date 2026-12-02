@@ -1,0 +1,23 @@
+<!doctype html><html><body style="margin:0"><script type="module">
+import * as THREE from "three";
+import { createPerson } from "/life-simulator/src/world/people.ts";
+import { CAST, PLAYER_LOOKS } from "/life-simulator/src/game/cast.ts";
+const q = new URLSearchParams(location.search);
+const ids = (q.get("ids") || "riley,maddie").split(",");
+const sit = q.get("sit") === "1", speed = Number(q.get("speed") || 0), yaw = Number(q.get("yaw") || 0);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0xcfd8e0);
+s.add(new THREE.HemisphereLight(0xffffff, 0x555555, 1.2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); s.add(d);
+const chairMat = new THREE.MeshStandardMaterial({ color: 0x2a4a7a });
+const people = ids.map((id, i) => {
+  const look = id.startsWith("player_") ? PLAYER_LOOKS[id.slice(7)] : CAST.find((c) => c.id === id).look;
+  const h = createPerson(id, look); h.root.position.x = (i - (ids.length - 1) / 2) * 1.0; h.root.rotation.y = yaw; s.add(h.root);
+  if (sit) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.47, 0.45), chairMat); c.position.set(h.root.position.x, 0.235, -0.1); s.add(c); h.setSitting(true); }
+  return h;
+});
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+cam.position.set(0, 1.1, 3.2 + ids.length * 0.7); cam.lookAt(0, 0.8, 0);
+let last = performance.now(), t = Number(q.get("t") || 0.3);
+r.setAnimationLoop(() => { const now = performance.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now; for (const p of people) p.update(q.get("freeze") ? 0 : dt, speed); r.render(s, cam); });
+window.__people = people;
+</script></body></html>

@@ -143,13 +143,12 @@ export const ARC_EVENTS: StoryEvent[] = [
     b: N("tyler", "Yeah. That's smart. Thanks."),
     c: N("tyler", "...You sound like my dad."),
   }, undefined, "Lunch") },
-  { id: "ju_d7_truce", arc: "junior", at: "lunch", when: (s) => s.day >= 7 && s.quests.truce === "active" && !!fl(s, "truce_maddie") && !!fl(s, "truce_jasmine"), scene: (s) => scene("ju_truce", {
+  { id: "ju_d7_truce", arc: "junior", at: "lunch", when: (s) => s.day >= 7 && s.quests.truce === "active" && !!fl(s, "truce_maddie") && !!fl(s, "truce_jasmine") && rel(s, "maddie").friend >= 8 && rel(s, "jasmine").friend >= 8, scene: () => scene("ju_truce", {
     start: N("narrator", "You get Maddie and Jasmine to the same table. Neither will look at the other.", [
-      C("\"Jasmine's phone was stolen. She didn't post it.\"", [S({ set: { truce_done: rel(s, "maddie").friend >= 8 && rel(s, "jasmine").friend >= 8 } })], rel(s, "maddie").friend >= 8 && rel(s, "jasmine").friend >= 8 ? "y" : "n"),
+      C("\"Jasmine's phone was stolen. She didn't post it.\"", [S({ set: { truce_done: true } })], "y"),
       C("Give up. Some fights can't be fixed.", [S({ drama: 2 })], "n2"),
     ]),
     y: N("maddie", "*long silence* ...Is that true? *Jasmine nods, crying.* ...Okay. Come here. *They hug. The whole cafeteria claps.*"),
-    n: N("maddie", "And why should I believe YOU? You've barely talked to me all week. *She leaves.*"),
     n2: N("narrator", "They sit in silence until the bell. The war goes on."),
   }, undefined, "Lunch") },
   { id: "ju_d8_promposal", arc: "junior", at: "morning", when: on(8), scene: (s) => scene("ju_d8", {

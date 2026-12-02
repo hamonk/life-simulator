@@ -125,13 +125,18 @@ function startDay() {
   save(s);
   setupPhase();
   world.placePlayer(world.school.spawn.x, world.school.spawn.z);
-  const ev = pickEvent("morning");
-  if (ev) play(ev, () => passingCheck());
-  else passingCheck();
+  playAll("morning", passingCheck);
+}
+
+function playAll(at: Trigger, done: () => void) {
+  const sc = pickEvent(at);
+  if (sc) play(sc, () => playAll(at, done));
+  else done();
 }
 
 function resumeDay() {
   world.talked = new Set(s.talked);
+  if (s.phase >= 6) return endDay();
   if (s.phase >= 5) return afterSchool();
   setupPhase();
   world.placePlayer(world.school.spawn.x, world.school.spawn.z);
@@ -305,6 +310,8 @@ function statBars() {
 
 function endDay() {
   world.paused = true;
+  s.phase = 6;
+  save(s);
   const lines = s.log.length ? s.log : ["A pretty normal day. In high school, that's rare."];
   screen.innerHTML = `<div class="full" style="background-image:url(${IMG("scenes/bedroom.jpg")})">
     <div class="panel"><h2>End of Day ${s.day}</h2>

@@ -113,13 +113,6 @@ function topicFor(s: GameState, id: string, prefix: string, after?: string): Rec
 }
 
 export function genericLunch(s: GameState, members: string[], tableId: string): Scene {
-  const sc = lunchInner(s, members, tableId);
-  const st = sc.nodes[sc.start ?? "start"];
-  st.effects = [...(st.effects ?? []), { used: `table:${tableId}` }];
-  return sc;
-}
-
-function lunchInner(s: GameState, members: string[], tableId: string): Scene {
   const seed = s.day + s.phase;
   if (members.length === 0)
     return scene("lunch", {

@@ -1,6 +1,6 @@
 import "./style.css";
 import { CAST, TEACHERS, fullName, npc, portrait } from "./game/cast";
-import { apply, clearSave, fmt, label, load, newGame, rel, relStatus, save, weekday, YEARS } from "./game/state";
+import { apply, clearSave, markUsed, fmt, label, load, newGame, rel, relStatus, save, weekday, YEARS } from "./game/state";
 import { currentPeriod, hallwayCrowd, lunchTables, ROOM_LABEL, ROSTERS } from "./game/schedule";
 import { EVERY_SEMESTER, findEvent } from "./game/story";
 import { matchChoice, freeReply } from "./game/typed";
@@ -253,6 +253,7 @@ function interact(i: Interact) {
     const table = i.seat.table!;
     const members = lunchTables(s).find((t) => t.id === table)?.members ?? [];
     s.flags.last_table = table;
+    markUsed(s, `table:${table}`);
     const sc = pickEvent("lunch", { table }) ?? genericLunch(s, members, table);
     play(sc, () => advancePhase());
   }

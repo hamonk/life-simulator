@@ -53,9 +53,10 @@ function choiceTones(s: GameState, c: Choice): Record<Tone, number> {
 export function matchChoice(s: GameState, text: string, choices: Choice[]): number {
   const norm = (t: string) => t.toLowerCase().replace(/\*[^*]+\*/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
   const typed = norm(text);
-  const exact = choices.findIndex((c) => {
+  const negated = /\b(no|not|nah|never|don t|won t|can t)\b/.test(typed);
+  const exact = !typed ? -1 : choices.findIndex((c) => {
     const ct = norm(fmt(c.text, s));
-    return ct === typed || (ct.length >= 4 && ` ${typed} `.includes(` ${ct} `));
+    return ct === typed || (!negated && ct.includes(" ") && ` ${typed} `.includes(` ${ct} `));
   });
   if (exact >= 0) return exact;
   const tw = new Set(words(text));

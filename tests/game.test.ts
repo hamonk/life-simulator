@@ -172,6 +172,10 @@ describe("typed answers", () => {
     const report = [C("Let's go to the counselor. Right now.", [F("ava", 12, 0, { kindness: 5, set: { reported_bullying: true } })], "a"), C("Just block them.", [F("ava", 1)], "c")];
     expect(matchChoice(t, "I'm so sorry. I want to help.", report)).toBe(-1);
     expect(matchChoice(t, "we should go to the counselor", report)).toBe(0);
+    const deal = [C("Deal.", [F("maddie", 5, 0, { set: { maddie_deal: true } })], "a"), C("I'll sit wherever I want.", [F("maddie", -5)], "b")];
+    expect(matchChoice(t, "No deal. I'll sit wherever I want", deal)).toBe(1);
+    const date = [C("*Check your phone.*", [F("ava", -3, -3)], "a"), C("You look amazing tonight.", [F("ava", 2, 4)], "b")];
+    expect(matchChoice(t, "😍", date)).toBe(1);
   });
   it("answers anything else with an in-character line and a capped effect", () => {
     const a = freeReply(s, "ava", "what do you think about the gossip account?");

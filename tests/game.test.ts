@@ -217,3 +217,26 @@ describe("quests and storylines", () => {
     expect(ids).toEqual(["so_d1", "ju_d1", "se_d1"]);
   });
 });
+
+describe("walkable outings", () => {
+  it("turns the game, parties, hangouts and dates into venue steps", async () => {
+    const { outingFor } = await import("../src/game/outings");
+    const t = newGame("Sam", "m", "junior");
+    const game = outingFor(t, { kind: "game", label: "Friday night football game" })!;
+    expect(game.venue).toBe("stadium");
+    expect(game.steps.some((x) => x.anim === "touchdown")).toBe(true);
+    expect(game.guests.find(([id]) => id === "tyler")).toBeTruthy();
+    const party = outingFor(t, { kind: "party", label: "Small get-together at Maddie's" })!;
+    expect(party.steps[0].npc).toBe("maddie");
+    expect(new Set(party.guests.map(([id]) => id)).size).toBe(party.guests.length);
+    const date = outingFor(t, { kind: "date", npc: "riley", label: "Date with Riley" })!;
+    expect(date.venue).toBe("park");
+    expect(date.follow).toBe("riley");
+    expect(outingFor(t, { kind: "party", npc: "riley", label: "Band", scene: "band" })).toBeNull();
+    expect(outingFor(t, { kind: "home", label: "Go home" })).toBeNull();
+    for (const c of CAST) {
+      const o = outingFor(t, { kind: "hangout", npc: c.id, label: "Hang out" });
+      expect(!!o).toBe(c.hangout.bg === "park");
+    }
+  });
+});

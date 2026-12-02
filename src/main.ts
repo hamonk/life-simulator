@@ -6,9 +6,10 @@ import { EVERY_SEMESTER, findEvent } from "./game/story";
 import { matchChoice, freeReply } from "./game/typed";
 import { activeQuests, QUESTS, resetSemesterQuests, stepText, updateQuests } from "./game/quests";
 import { talkScene } from "./game/talk";
+import { outingFor, type Outing } from "./game/outings";
 import { afterScene, afterSchoolPlans, futureLines, genericClass, genericLunch, nextYear, semesterTitles } from "./game/scenes";
 import { N, scene as mkScene } from "./game/dsl";
-import type { EventCtx, Gender, GameState, Scene, StatKey, Trigger, Year } from "./game/types";
+import type { EventCtx, Gender, GameState, Plan, Scene, StatKey, Trigger, Year } from "./game/types";
 import { World, type Interact } from "./world/world";
 import { Joystick } from "./ui/joystick";
 
@@ -54,6 +55,7 @@ function toast(lines: string[]) {
 
 // ---------------- Screens ----------------
 function showTitle() {
+  endOuting();
   hud.classList.add("hidden");
   world.paused = true;
   const saved = load();
@@ -200,10 +202,11 @@ function act(effects: Parameters<typeof apply>[1]) {
 function updateHud() {
   const p = currentPeriod(s);
   $("#hud-day").textContent = `${weekday(s)} · Day ${s.day} · ${s.year}`;
-  $("#hud-period").textContent = `${p.label} · ${p.time}`;
+  $("#hud-period").textContent = outing ? `Tonight · ${outing.plan.label}` : `${p.label} · ${p.time}`;
   const where = ROOM_LABEL[p.room];
+  const step = outing && outing.o.steps[outing.i];
   $("#hud-objective").innerHTML =
-    (p.kind === "class" ? `Get to <b>${where}</b> and take a seat` : p.kind === "lunch" ? `Lunch! Go to the <b>Cafeteria</b> and pick a table` : "School's out") + questLine();
+    (step ? esc(step.text) : p.kind === "class" ? `Get to <b>${where}</b> and take a seat` : p.kind === "lunch" ? `Lunch! Go to the <b>Cafeteria</b> and pick a table` : "School's out") + questLine();
 }
 
 function questLine() {
@@ -236,6 +239,8 @@ function advancePhase(skipped = false) {
 
 function interact(i: Interact) {
   const p = currentPeriod(s);
+  if (outing) return outingInteract(i);
+  if (i.kind === "spot") return;
   if (i.kind === "npc") {
     world.facePlayer(i.id);
     world.talked.add(i.id);
@@ -339,8 +344,89 @@ function afterSchool() {
     </div></div>`;
   screen.querySelectorAll<HTMLButtonElement>(".plan").forEach((b) => (b.onclick = () => {
     const p = plans[Number(b.dataset.k)];
-    play(afterScene(s, p), endDay);
+    const o = outingFor(s, p);
+    if (o) startOuting(o, p);
+    else play(afterScene(s, p), endDay);
   }));
+}
+
+// ---------------- Walkable after-school outings ----------------
+let outing: { o: Outing; plan: Plan; i: number; busy?: boolean } | null = null;
+
+function startOuting(o: Outing, plan: Plan) {
+  outing = { o, plan, i: 0 };
+  screen.innerHTML = "";
+  hud.classList.remove("hidden");
+  const v = world.enterVenue(o.venue);
+  for (const [id, k] of o.guests) {
+    const at = v.npcSpots[k % v.npcSpots.length];
+    world.standAt(id, at.x, at.z, at.rot, true);
+  }
+  world.paused = false;
+  toast([plan.label]);
+  outingStep();
+}
+
+function outingStep() {
+  if (!outing) return;
+  const step = outing.o.steps[outing.i];
+  const v = world.venue!;
+  const spot = step.spot && v.spots.find((x) => x.id === step.spot);
+  const who = step.npc && world.actors.get(step.npc)?.h.root.position;
+  world.setMarker(spot ? { x: spot.x, z: spot.z } : who ? { x: who.x, z: who.z } : null);
+  updateHud();
+}
+
+function outingDone() {
+  if (!outing) return;
+  const step = outing.o.steps[outing.i];
+  if (step.done) toast([step.done]);
+  if (step.npc && step.npc === outing.o.follow) world.follower = step.npc;
+  outing.i++;
+  if (outing.i < outing.o.steps.length) return outingStep();
+  const { plan } = outing;
+  world.setMarker(null);
+  play(afterScene(s, plan), () => {
+    endOuting();
+    endDay();
+  });
+}
+
+function endOuting() {
+  outing = null;
+  world.leaveVenue();
+}
+
+function outingInteract(i: Interact) {
+  const o = outing!;
+  const step = o.o.steps[o.i];
+  if (i.kind === "seat") return;
+  if (i.kind === "npc") {
+    world.facePlayer(i.id);
+    world.talked.add(i.id);
+    return play(talkScene(s, i.id), () => step.npc === i.id && outingDone());
+  }
+  if (step.spot !== i.id) {
+    if (o.o.extras[i.id] && !world.talked.has(`spot:${i.id}`)) {
+      world.talked.add(`spot:${i.id}`);
+      toast([o.o.extras[i.id]]);
+    }
+    return;
+  }
+  if (step.anim) {
+    if (o.busy) return;
+    o.busy = true;
+    const secs = world.venue!.play(step.anim);
+    world.setMarker(null);
+    toast(["Kickoff! Watch the field..."]);
+    const at = o.i;
+    setTimeout(() => {
+      o.busy = false;
+      if (outing === o && o.i === at) outingDone();
+    }, secs * 1000);
+    return;
+  }
+  outingDone();
 }
 
 const planHint = (k: string) => ({ hangout: "Friends hangout", date: "Romance", party: "Party", game: "Friday night", dance: "The big night", club: "Club / practice", home: "Rest, homework, texting" })[k] ?? "";
@@ -458,5 +544,5 @@ function openMenu() {
   $("#restart").onclick = () => (clearSave(), showTitle());
 }
 
-if (import.meta.env.DEV) Object.assign(window, { __world: world, __state: () => s });
+if (import.meta.env.DEV) Object.assign(window, { __world: world, __state: () => s, __outing: (p: Plan) => startOuting(outingFor(s, p)!, p), __new: (g: Gender, y: Year) => begin(newGame("Sam", g, y)) });
 showTitle();

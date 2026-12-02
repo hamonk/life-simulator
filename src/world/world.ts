@@ -5,8 +5,9 @@ import type { RoomId } from "../game/schedule";
 import type { Human } from "./human";
 import { createPerson } from "./people";
 import { buildSchool, inRoom, type Box, type School, type Seat } from "./school";
+import { buildParty, buildPark, buildStadium, type Venue, type VenueId } from "./venues";
 
-export type Interact = { kind: "npc"; id: string } | { kind: "seat"; seat: Seat };
+export type Interact = { kind: "npc"; id: string } | { kind: "seat"; seat: Seat } | { kind: "spot"; id: string };
 
 interface Actor {
   id: string;
@@ -17,6 +18,7 @@ interface Actor {
   wait: number;
   seat: Seat | null;
   active: boolean;
+  stuck?: number;
 }
 
 const R = 0.28;
@@ -38,6 +40,11 @@ export class World {
   onPrompt: (label: string | null) => void = () => {};
   current: Interact | null = null;
   talked = new Set<string>();
+  venue: Venue | null = null;
+  /** Actor who walks with the player. */
+  follower: string | null = null;
+  private venues = new Map<VenueId, Venue>();
+  private hemi!: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
   private marker: THREE.Group;
   private markerOn = false;
@@ -58,7 +65,8 @@ export class World {
     this.scene.background = new THREE.Color(0xbcd3e6);
     this.scene.fog = new THREE.Fog(0xbcd3e6, 40, 90);
 
-    this.scene.add(new THREE.HemisphereLight(0xf4f1ea, 0x6b6250, 0.85));
+    this.hemi = new THREE.HemisphereLight(0xf4f1ea, 0x6b6250, 0.85);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -156,7 +164,7 @@ export class World {
     a.active = true;
     a.h.root.visible = true;
     a.h.setSitting(false);
-    a.h.root.position.set(x, 0, z);
+    a.h.root.position.set(x, this.ground(x, z), z);
     a.h.root.rotation.y = rot;
     a.home = { x, z };
     a.target = null;
@@ -178,7 +186,7 @@ export class World {
   placePlayer(x: number, z: number, rot = Math.PI) {
     if (!this.player) return;
     this.standPlayer();
-    this.player.root.position.set(x, 0, z);
+    this.player.root.position.set(x, this.ground(x, z), z);
     this.player.root.rotation.y = rot;
     this.snapCamera();
   }
@@ -229,6 +237,41 @@ export class World {
     this.player.root.rotation.y = Math.atan2(a.h.root.position.x - p.x, a.h.root.position.z - p.z);
   }
 
+  /** Moves the player into a walkable after-school location (built on first use). */
+  enterVenue(id: VenueId) {
+    let v = this.venues.get(id);
+    if (!v) {
+      v = id === "stadium" ? buildStadium(this.scene) : id === "party" ? buildParty(this.scene) : buildPark(this.scene);
+      this.venues.set(id, v);
+    }
+    this.hideAll();
+    v.reset?.();
+    this.venue = v;
+    const sky = v.night ? 0x0d1424 : 0xbcd3e6;
+    (this.scene.background as THREE.Color).setHex(sky);
+    (this.scene.fog as THREE.Fog).color.setHex(sky);
+    this.hemi.intensity = v.night ? 0.35 : 0.85;
+    this.sun.intensity = v.night ? 0.5 : 2.4;
+    this.placePlayer(v.spawn.x, v.spawn.z, v.spawn.rot);
+    return v;
+  }
+
+  leaveVenue() {
+    if (!this.venue) return;
+    this.venue = null;
+    this.follower = null;
+    (this.scene.background as THREE.Color).setHex(0xbcd3e6);
+    (this.scene.fog as THREE.Fog).color.setHex(0xbcd3e6);
+    this.hemi.intensity = 0.85;
+    this.sun.intensity = 2.4;
+    this.hideAll();
+    this.setMarker(null);
+  }
+
+  private ground(x: number, z: number) {
+    return this.venue ? this.venue.heightAt(x, z) : 0;
+  }
+
   private blocked(x: number, z: number, list: Box[]) {
     for (const b of list) if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1) return true;
     return false;
@@ -236,7 +279,7 @@ export class World {
 
   private move(obj: THREE.Object3D, dx: number, dz: number, others = true) {
     const p = obj.position;
-    const cols = this.school.colliders;
+    const cols = this.venue?.colliders ?? this.school.colliders;
     if (this.blocked(p.x, p.z, cols)) {
       p.x += dx;
       p.z += dz;
@@ -245,7 +288,7 @@ export class World {
     const hitsActor = (x: number, z: number) => {
       if (!others) return false;
       for (const a of this.actors.values()) {
-        if (!a.active || a.h.root === obj) continue;
+        if (!a.active || a.h.root === obj || a.id === this.follower) continue;
         const q = a.h.root.position;
         if (Math.hypot(q.x - x, q.z - z) < R * 1.8 && Math.hypot(q.x - p.x, q.z - p.z) >= Math.hypot(q.x - x, q.z - z)) return true;
       }
@@ -289,12 +332,23 @@ export class World {
     } else if (!this.paused && this.playerSeat && mag > 0.5) {
       this.standPlayer();
     }
+    if (!this.playerSeat) pr.position.y += (this.ground(pr.position.x, pr.position.z) - pr.position.y) * Math.min(1, dt * 14);
     this.player.update(dt, speed);
+    this.venue?.update(dt, t);
 
     for (const a of this.actors.values()) {
       if (!a.active) continue;
       let sp = 0;
       if (!a.seat && !this.paused) {
+        if (a.id === this.follower) {
+          const q = pr.position;
+          a.home = { x: q.x, z: q.z };
+          const d = Math.hypot(q.x - a.h.root.position.x, q.z - a.h.root.position.z);
+          if ((d > 5 || (a.stuck ?? 0) > 0.8) && !this.blocked(q.x + 0.9, q.z + 0.4, this.venue?.colliders ?? this.school.colliders))
+            (a.h.root.position.set(q.x + 0.9, q.y, q.z + 0.4), (a.stuck = 0));
+          a.target = d > 1.6 ? { x: q.x + 0.9, z: q.z + 0.4 } : null;
+          a.wait = Infinity;
+        }
         if (a.target) {
           const q = a.h.root.position;
           const dx = a.target.x - q.x, dz = a.target.z - q.z;
@@ -303,28 +357,39 @@ export class World {
             a.target = null;
             a.wait = 2 + Math.random() * 5;
           } else {
-            sp = 1.1;
+            sp = a.id === this.follower ? 3 : 1.1;
             const before = q.clone();
             this.move(a.h.root, (dx / d) * sp * dt, (dz / d) * sp * dt);
-            if (before.distanceTo(q) < 1e-4) a.target = null;
+            const stuck = before.distanceTo(q) < 1e-4;
+            if (a.id === this.follower) a.stuck = stuck ? (a.stuck ?? 0) + dt : 0;
+            if (stuck) a.target = null;
             a.h.root.rotation.y = Math.atan2(dx, dz);
           }
         } else if ((a.wait -= dt) <= 0) {
-          a.target = { x: a.home.x + (Math.random() - 0.5) * 3, z: Math.max(-2.2, Math.min(2.2, a.home.z + (Math.random() - 0.5) * 2)) };
+          a.target = this.venue
+            ? { x: a.home.x + (Math.random() - 0.5) * 2.4, z: a.home.z + (Math.random() - 0.5) * 1.6 }
+            : { x: a.home.x + (Math.random() - 0.5) * 3, z: Math.max(-2.2, Math.min(2.2, a.home.z + (Math.random() - 0.5) * 2)) };
         }
       }
       a.h.update(dt, sp);
+      if (this.venue && !a.seat) {
+        const q = a.h.root.position;
+        const dance = this.venue.music && !sp && !this.paused ? Math.abs(Math.sin(t * 6 + q.x)) * 0.08 : 0;
+        q.y = this.ground(q.x, q.z) + dance;
+      }
     }
 
     // camera follow
-    const p = pr.position;
-    const cy = 12 * this.zoom, cz = 9.5 * this.zoom;
-    this.camera.position.lerp(new THREE.Vector3(p.x, cy, p.z + cz), Math.min(1, dt * 4));
-    this.camera.lookAt(this.camera.position.x, 0.8, this.camera.position.z - cz);
+    const f = this.venue?.camFocus;
+    const p = f ? new THREE.Vector3(f.x, 0, f.z) : pr.position;
+    const zoom = f ? f.zoom : this.zoom;
+    const cy = 12 * zoom, cz = 9.5 * zoom;
+    this.camera.position.lerp(new THREE.Vector3(p.x, cy + p.y, p.z + cz), Math.min(1, dt * 4));
+    this.camera.lookAt(this.camera.position.x, 0.8 + this.camera.position.y - cy, this.camera.position.z - cz);
     this.sun.position.set(p.x + 8, 20, p.z + 6);
     this.sun.target.position.set(p.x, 0, p.z);
 
-    for (const w of this.school.cutWalls) {
+    if (!this.venue) for (const w of this.school.cutWalls) {
       const cut = w.z > p.z + 0.2 && Math.abs(w.obj.position.x - p.x) < 25;
       if (w.hide) {
         w.obj.visible = !cut;
@@ -403,7 +468,16 @@ export class World {
           label = `Talk to ${npcName(a.id)}`;
         }
       }
-      const seats = this.seatRoom && inRoom(this.school.rooms[this.seatRoom], p.x, p.z)
+      if (this.venue)
+        for (const sp of this.venue.spots) {
+          const d = Math.hypot(sp.x - p.x, sp.z - p.z);
+          if (d < (sp.r ?? 1.2) && d < bd + 0.3) {
+            bd = d;
+            next = { kind: "spot", id: sp.id };
+            label = sp.label;
+          }
+        }
+      const seats = !this.venue && this.seatRoom && inRoom(this.school.rooms[this.seatRoom], p.x, p.z)
         ? this.seatTables ? this.school.tables.flatMap((t) => t.seats) : this.school.rooms[this.seatRoom].seats
         : [];
       let sd = 1.0;

@@ -24,11 +24,15 @@ export interface Reply {
   drama?: number;
   set?: Record<string, boolean | string>;
   react: string;
+  /** Follow-up question after this reply, for longer conversations. */
+  next?: Topic;
 }
 
 export interface Topic {
+  id?: string;
   line: string;
   replies: Reply[];
+  when?: (s: import("./types").GameState) => boolean;
 }
 
 export interface NPC {

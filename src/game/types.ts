@@ -31,7 +31,11 @@ export interface GameState {
   log: string[];
   talked: string[];
   semestersDone: number;
+  used: string[];
+  quests: Record<string, QuestState>;
 }
+
+export type QuestState = "active" | "done" | "failed";
 
 export interface Effect {
   npc?: string;
@@ -45,6 +49,8 @@ export interface Effect {
   log?: string;
   plan?: Plan;
   date?: string | null;
+  /** Marks a one-time line/topic/variant as used so it doesn't repeat. */
+  used?: string;
 }
 
 export type Text = string | ((s: GameState) => string);
@@ -71,6 +77,8 @@ export interface Scene {
   title?: string;
   start?: string;
   nodes: Record<string, DNode>;
+  /** Rebuilds the scene when a choice jumps to "@hub" (conversation menus). */
+  rebuild?: () => Scene;
 }
 
 export type Trigger = "morning" | "passing" | "class" | "lunch" | "talk" | "after";
@@ -83,8 +91,12 @@ export interface StoryEvent {
   phase?: string;
   when?: Cond;
   priority?: number;
+  /** Storyline: "intro" (first semester you play), a year arc, or "any" (every semester). Default "intro". */
+  arc?: Arc;
   scene: (s: GameState, ctx: EventCtx) => Scene;
 }
+
+export type Arc = "intro" | "any" | "sophomore" | "junior" | "senior";
 
 export interface EventCtx {
   neighbor?: string;

@@ -26,6 +26,8 @@ export function newGame(name: string, gender: Gender, year: Year): GameState {
     log: [],
     talked: [],
     semestersDone: 0,
+    used: [],
+    quests: {},
   };
 }
 
@@ -57,6 +59,7 @@ export function apply(s: GameState, effects: Effect[] | undefined): string[] {
       }
     }
     if (e.set) Object.assign(s.flags, e.set);
+    if (e.used) markUsed(s, e.used);
     if (e.log) s.log.push(fmt(e.log, s));
     if (e.plan && !s.plans.some((p) => p.kind === e.plan!.kind && p.npc === e.plan!.npc)) s.plans.push(e.plan);
     if (e.date !== undefined) {
@@ -70,6 +73,21 @@ export function apply(s: GameState, effects: Effect[] | undefined): string[] {
     }
   }
   return notes;
+}
+
+export const isUsed = (s: GameState, k: string) => s.used.includes(k);
+export function markUsed(s: GameState, k: string) {
+  if (!s.used.includes(k)) s.used.push(k);
+}
+
+/** First candidate not used yet; when all are used, the family is reset so the oldest comes back last. */
+export function fresh<T>(s: GameState, items: T[], key: (t: T) => string): T | undefined {
+  if (!items.length) return undefined;
+  const left = items.filter((t) => !isUsed(s, key(t)));
+  if (left.length) return left[0];
+  const keys = new Set(items.map(key));
+  s.used = s.used.filter((k) => !keys.has(k));
+  return items[0];
 }
 
 export function label(k: StatKey): string {
@@ -128,7 +146,10 @@ export function load(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    return s.version === 1 ? s : null;
+    if (s.version !== 1) return null;
+    s.used ??= [];
+    s.quests ??= {};
+    return s;
   } catch {
     return null;
   }

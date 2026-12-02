@@ -1,8 +1,10 @@
 import "./style.css";
 import { CAST, TEACHERS, fullName, npc, portrait } from "./game/cast";
-import { apply, clearSave, fmt, label, load, newGame, rel, relStatus, save, weekday, YEARS } from "./game/state";
+import { apply, clearSave, markUsed, fmt, label, load, newGame, rel, relStatus, save, weekday, YEARS } from "./game/state";
 import { currentPeriod, hallwayCrowd, lunchTables, ROOM_LABEL, ROSTERS } from "./game/schedule";
-import { findEvent } from "./game/story";
+import { EVERY_SEMESTER, findEvent } from "./game/story";
+import { matchChoice, freeReply } from "./game/typed";
+import { activeQuests, QUESTS, resetSemesterQuests, stepText, updateQuests } from "./game/quests";
 import { talkScene } from "./game/talk";
 import { afterScene, afterSchoolPlans, futureLines, genericClass, genericLunch, nextYear, semesterTitles } from "./game/scenes";
 import { N, scene as mkScene } from "./game/dsl";
@@ -35,7 +37,7 @@ actionBtn.addEventListener("click", () => world.interact());
 world.onInteract = (i) => interact(i);
 $("#zoom-in").addEventListener("click", () => world.zoomBy(-0.15));
 $("#zoom-out").addEventListener("click", () => world.zoomBy(0.15));
-$("#btn-phone").addEventListener("click", () => openPhone("people"));
+$("#btn-phone").addEventListener("click", () => openPhone(activeQuests(s).length ? "quests" : "people"));
 $("#btn-menu").addEventListener("click", openMenu);
 
 function toast(lines: string[]) {
@@ -154,6 +156,7 @@ function pickEvent(at: Trigger, ctx: EventCtx = {}): Scene | null {
 function setupPhase() {
   const p = currentPeriod(s);
   world.hideAll();
+  toast(updateQuests(s));
   updateHud();
   if (p.kind === "after") return;
   const crowd = hallwayCrowd(s);
@@ -186,13 +189,26 @@ function setupPhase() {
   });
 }
 
+/** Applies effects, then checks quests so new/finished quests show up immediately. */
+function act(effects: Parameters<typeof apply>[1]) {
+  const lines = apply(s, effects);
+  lines.push(...updateQuests(s));
+  toast(lines);
+  updateHud();
+}
+
 function updateHud() {
   const p = currentPeriod(s);
   $("#hud-day").textContent = `${weekday(s)} · Day ${s.day} · ${s.year}`;
   $("#hud-period").textContent = `${p.label} · ${p.time}`;
   const where = ROOM_LABEL[p.room];
   $("#hud-objective").innerHTML =
-    p.kind === "class" ? `Get to <b>${where}</b> and take a seat` : p.kind === "lunch" ? `Lunch! Go to the <b>Cafeteria</b> and pick a table` : "School's out";
+    (p.kind === "class" ? `Get to <b>${where}</b> and take a seat` : p.kind === "lunch" ? `Lunch! Go to the <b>Cafeteria</b> and pick a table` : "School's out") + questLine();
+}
+
+function questLine() {
+  const a = activeQuests(s)[0];
+  return a?.next ? `<small class="quest">★ ${esc(a.q.title)}: ${esc(stepText(s, a.next.text))}</small>` : "";
 }
 
 function passingCheck() {
@@ -222,9 +238,8 @@ function interact(i: Interact) {
   const p = currentPeriod(s);
   if (i.kind === "npc") {
     world.facePlayer(i.id);
-    if (world.talked.has(i.id)) return play(mkScene("again", { start: N(i.id, "We already talked. Catch me later!") }));
     world.talked.add(i.id);
-    s.talked.push(i.id);
+    if (!s.talked.includes(i.id)) s.talked.push(i.id);
     return play(talkScene(s, i.id));
   }
   world.sitPlayer(i.seat);
@@ -238,13 +253,15 @@ function interact(i: Interact) {
     const table = i.seat.table!;
     const members = lunchTables(s).find((t) => t.id === table)?.members ?? [];
     s.flags.last_table = table;
+    markUsed(s, `table:${table}`);
     const sc = pickEvent("lunch", { table }) ?? genericLunch(s, members, table);
     play(sc, () => advancePhase());
   }
 }
 
 // ---------------- Dialogue ----------------
-function play(sc: Scene, done?: () => void) {
+function play(sc0: Scene, done?: () => void) {
+  let sc = sc0;
   world.paused = true;
   actionBtn.classList.add("hidden");
   const finish = () => {
@@ -253,10 +270,14 @@ function play(sc: Scene, done?: () => void) {
     save(s);
     done?.();
   };
-  const show = (key: string | undefined) => {
+  const show = (key: string | undefined): void => {
+    if (key === "@hub" && sc.rebuild) {
+      sc = sc.rebuild();
+      return show(sc.start ?? "start");
+    }
     const node = key ? sc.nodes[key] : undefined;
     if (!node) return finish();
-    if (node.effects) toast(apply(s, node.effects));
+    if (node.effects) act(node.effects);
     const text = fmt(node.text, s);
     if (!text) return show(node.goto);
     const isPerson = node.who !== "narrator";
@@ -274,16 +295,35 @@ function play(sc: Scene, done?: () => void) {
           <div class="choices">
             ${choices.length ? choices.map((c, k) => `<button class="choice" data-k="${k}">${esc(fmt(c.text, s))}</button>`).join("") : `<button class="choice cont" data-k="-1">Continue</button>`}
           </div>
+          ${choices.length ? `<form class="typed"><input maxlength="140" placeholder="Or type your own answer..." aria-label="Type your answer"><button class="choice">Say</button></form>` : ""}
         </div>
       </div>
     </div>`;
-    screen.querySelectorAll<HTMLButtonElement>(".choice").forEach((b) => (b.onclick = () => {
+    const pickChoice = (k: number) => {
+      const c = choices[k];
+      act(c.effects);
+      show(c.goto);
+    };
+    screen.querySelectorAll<HTMLButtonElement>(".choices .choice").forEach((b) => (b.onclick = () => {
       const k = Number(b.dataset.k);
       if (k < 0) return show(node.goto);
-      const c = choices[k];
-      toast(apply(s, c.effects));
-      show(c.goto);
+      pickChoice(k);
     }));
+    const form = screen.querySelector<HTMLFormElement>("form.typed");
+    if (form) form.onsubmit = (e) => {
+      e.preventDefault();
+      const typed = form.querySelector("input")!.value.replace(/[*<>]/g, "").trim();
+      if (!typed) return;
+      const k = matchChoice(s, typed, choices);
+      if (k >= 0) {
+        toast([`You: "${typed}"`]);
+        return pickChoice(k);
+      }
+      const speaker = isPerson ? node.who : "narrator";
+      const r = isPerson ? freeReply(s, speaker, typed) : { line: "*Nobody quite knows what to say to that.*", effects: [] };
+      sc.nodes.__typed = N(speaker, `*You: "${typed}"* ${r.line}`, undefined, key, r.effects);
+      show("__typed");
+    };
   };
   show(sc.start ?? "start");
 }
@@ -346,7 +386,10 @@ function semesterEnd() {
     s.year = ny;
     s.day = 1;
     s.semestersDone++;
-    for (const k of ["dance_date", "dance_asked", "invited_party", "confessed", "kissed_at_party", "crowned"]) delete s.flags[k];
+    for (const k of ["dance_date", "dance_asked", "invited_party", "party_host", "confessed", "kissed_at_party", "crowned"]) delete s.flags[k];
+    const every = EVERY_SEMESTER();
+    s.seen = s.seen.filter((id) => !every.has(id));
+    resetSemesterQuests(s);
     screen.innerHTML = "";
     startDay();
   };
@@ -377,15 +420,28 @@ function peopleList(compact = false) {
   }).join("");
 }
 
-function openPhone(tab: "people" | "stats" | "today") {
+type PhoneTab = "people" | "quests" | "stats" | "today";
+function questList() {
+  const order = { active: 0, done: 1, failed: 2 } as const;
+  const qs = QUESTS.filter((q) => s.quests[q.id]).sort((a, b) => order[s.quests[a.id]] - order[s.quests[b.id]]);
+  if (!qs.length) return `<p style="opacity:.75">No quests yet. Talk to people. Something's always going on.</p>`;
+  return qs.map((q) => {
+    const st = s.quests[q.id];
+    return `<div class="quest-card ${st}"><b>${esc(q.title)}</b> <span class="qs">${st === "active" ? "In progress" : st === "done" ? "Complete" : "Failed"}</span>
+      <div class="vibe">${esc(fmt(q.blurb, s))}</div>
+      <ul>${q.steps.map((x) => `<li class="${x.done(s) ? "ok" : ""}">${esc(stepText(s, x.text))}</li>`).join("")}</ul></div>`;
+  }).join("");
+}
+
+function openPhone(tab: PhoneTab) {
   world.paused = true;
-  const body = tab === "people" ? `<p style="font-size:12px;opacity:.7;margin:0">Green bar: friendship (left of center = rivalry). Pink bar: romance.</p>${peopleList()}`
+  const body = tab === "quests" ? questList() : tab === "people" ? `<p style="font-size:12px;opacity:.7;margin:0">Green bar: friendship (left of center = rivalry). Pink bar: romance.</p>${peopleList()}`
     : tab === "stats" ? `${statBars()}<p style="opacity:.75;font-size:14px">${s.dating ? `Dating ${npc(s.dating).first}.` : "Single."} ${s.plans.length ? `Plans tonight: ${s.plans.map((p) => p.label).join(", ")}.` : ""}</p>`
     : `<ul class="loglist">${(s.log.length ? s.log : ["Nothing big yet today."]).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
   screen.innerHTML = `<div class="full"><div class="panel">
-    <div class="tabs">${(["people", "stats", "today"] as const).map((t) => `<button data-t="${t}" class="${t === tab ? "on" : ""}">${{ people: "People", stats: "You", today: "Today" }[t]}</button>`).join("")}
+    <div class="tabs">${(["quests", "people", "stats", "today"] as const).map((t) => `<button data-t="${t}" class="${t === tab ? "on" : ""}">${{ quests: "Quests", people: "People", stats: "You", today: "Today" }[t]}</button>`).join("")}
     <button id="close" style="margin-left:auto">✕</button></div>${body}</div></div>`;
-  screen.querySelectorAll<HTMLButtonElement>(".tabs button[data-t]").forEach((b) => (b.onclick = () => openPhone(b.dataset.t as "people")));
+  screen.querySelectorAll<HTMLButtonElement>(".tabs button[data-t]").forEach((b) => (b.onclick = () => openPhone(b.dataset.t as PhoneTab)));
   $("#close").onclick = () => {
     screen.innerHTML = "";
     world.paused = false;

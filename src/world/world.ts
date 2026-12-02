@@ -197,7 +197,7 @@ export class World {
     this.occupied.delete(s);
     this.playerSeat = null;
     this.player.setSitting(false);
-    this.player.root.position.set(s.x + Math.sin(s.rot) * 0.6, 0, s.z + Math.cos(s.rot) * 0.6);
+    this.player.root.position.set(s.x - Math.sin(s.rot) * 0.6, 0, s.z - Math.cos(s.rot) * 0.6);
   }
 
   nearestSeatedTo(seat: Seat): string | null {
@@ -236,6 +236,11 @@ export class World {
   private move(obj: THREE.Object3D, dx: number, dz: number, others = true) {
     const p = obj.position;
     const cols = this.school.colliders;
+    if (this.blocked(p.x, p.z, cols)) {
+      p.x += dx;
+      p.z += dz;
+      return;
+    }
     const hitsActor = (x: number, z: number) => {
       if (!others) return false;
       for (const a of this.actors.values()) {

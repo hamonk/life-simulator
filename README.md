@@ -24,8 +24,13 @@ npm test
 npm run build
 ```
 
+Realistic 3D people are MakeHuman models (`public/models/people/*.glb`, credits in `public/models/people/CREDITS.md`).
+To regenerate them you need Blender 4.2 + the MPFB extension and the asset packs (see `tools/characters/NOTES.md`), then run
+`tools/characters/build_all.sh` (or `build_all.sh <id>` for one character). `pose.html` (dev server only) previews walk/sit poses.
+
 Code map:
 
+- `src/world/people.ts` — loads the 3D people and animates their bones (walk, idle, sit)
 - `src/game/cast.ts` — students, teachers, their looks, lines and conversation topics
 - `src/game/story.ts` — story events across the 10-day semester (rumors, the party, the election, the dance...)
 - `src/game/scenes.ts` — class, lunch and after-school scenes, yearbook titles and the future epilogue

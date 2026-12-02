@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { CAST, PLAYER_LOOKS, TEACHERS, npcName } from "../game/cast";
 import type { Gender } from "../game/types";
 import type { RoomId } from "../game/schedule";
-import { createHuman, type Human } from "./human";
+import type { Human } from "./human";
+import { createPerson } from "./people";
 import { buildSchool, inRoom, type Box, type School, type Seat } from "./school";
 
 export type Interact = { kind: "npc"; id: string } | { kind: "seat"; seat: Seat };
@@ -88,8 +89,8 @@ export class World {
     this.arrow.innerHTML = `<svg viewBox="0 0 24 24" width="34" height="34"><path d="M4 4 L20 12 L4 20 L8 12 Z" fill="currentColor"/></svg>`;
     labels.appendChild(this.arrow);
 
-    for (const n of CAST) this.addActor(n.id, createHuman(n.look), true);
-    for (const t of TEACHERS) this.addActor(t.id, createHuman(t.look), false);
+    for (const n of CAST) this.addActor(n.id, createPerson(n.id, n.look), true);
+    for (const t of TEACHERS) this.addActor(t.id, createPerson(t.id, t.look), false);
 
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("keydown", (e) => {
@@ -127,7 +128,7 @@ export class World {
 
   setPlayer(g: Gender) {
     if (this.player) this.scene.remove(this.player.root);
-    this.player = createHuman(PLAYER_LOOKS[g]);
+    this.player = createPerson(`player_${g}`, PLAYER_LOOKS[g]);
     this.scene.add(this.player.root);
   }
 

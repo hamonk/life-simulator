@@ -164,6 +164,15 @@ describe("typed answers", () => {
       expect(matchChoice(t, "what do you think about football?", cs), `${n.id}: ${topic.line}`).toBe(-1);
     }
   });
+  it("typing a choice's exact words picks it, but tone alone never commits you to a story choice", () => {
+    const t = newGame("Sam", "f", "freshman");
+    const cs = [C("Go on...", [F("ethan", 2, 0, { set: { clue_times: true } })], "a"), C("How are you, really?", [F("ethan", 2)], "b"), C("Never mind.")];
+    expect(matchChoice(t, "go on", cs)).toBe(0);
+    expect(matchChoice(t, "How are you, really?", cs)).toBe(1);
+    const report = [C("Let's go to the counselor. Right now.", [F("ava", 12, 0, { kindness: 5, set: { reported_bullying: true } })], "a"), C("Just block them.", [F("ava", 1)], "c")];
+    expect(matchChoice(t, "I'm so sorry. I want to help.", report)).toBe(-1);
+    expect(matchChoice(t, "we should go to the counselor", report)).toBe(0);
+  });
   it("answers anything else with an in-character line and a capped effect", () => {
     const a = freeReply(s, "ava", "what do you think about the gossip account?");
     expect(a.line.length).toBeGreaterThan(5);

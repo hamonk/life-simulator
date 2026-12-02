@@ -51,6 +51,13 @@ function choiceTones(s: GameState, c: Choice): Record<Tone, number> {
 
 /** Index of the written choice that best matches what the player typed, or -1 if nothing is close. */
 export function matchChoice(s: GameState, text: string, choices: Choice[]): number {
+  const norm = (t: string) => t.toLowerCase().replace(/\*[^*]+\*/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  const typed = norm(text);
+  const exact = choices.findIndex((c) => {
+    const ct = norm(fmt(c.text, s));
+    return ct === typed || (ct.length >= 4 && ` ${typed} `.includes(` ${ct} `));
+  });
+  if (exact >= 0) return exact;
   const tw = new Set(words(text));
   const tt = tones(text);
   let best = -1;
@@ -58,6 +65,9 @@ export function matchChoice(s: GameState, text: string, choices: Choice[]): numb
   choices.forEach((c, i) => {
     const cw = words(fmt(c.text, s));
     const overlap = cw.filter((w) => tw.has(w)).length;
+    // Tone alone can't commit you to a choice that changes the story (sets a flag or makes plans).
+    const commits = (c.effects ?? []).some((e) => e.set || e.plan || e.date !== undefined);
+    if (commits && !overlap) return;
     const ct = choiceTones(s, c);
     let score = overlap * 1.2;
     // A question alone says little about which answer you meant, so it barely counts.

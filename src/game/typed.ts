@@ -18,13 +18,13 @@ const LEX: Record<Tone, RegExp[]> = {
   leave: [/\b(bye|goodbye|gotta go|later|see ya|see you|cya|ttyl|peace out)\b/],
 };
 
-const STOP = new Set("a an the i you me my your it is are was be to of and or in on at for with that this so just im i'm it's its do not no yes".split(" "));
+const STOP = new Set("a an the i you me my your it is are was be to of and or in on at for with that this so just im i'm it's its do not no yes what why how who when where which think about really know like get go want one can would could should will did does have has had".split(" "));
 const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w)).map((w) => w.replace(/(ing|ed|es|s)$/, ""));
 
 export function tones(text: string): Record<Tone, number> {
   const t = text.toLowerCase().trim();
   const out = Object.fromEntries(TONES.map((k) => [k, 0])) as Record<Tone, number>;
-  for (const k of TONES) for (const r of LEX[k]) if (r.test(t)) out[k] += 1;
+  for (const k of TONES) for (const r of LEX[k]) out[k] += (t.match(new RegExp(r.source, "g")) ?? []).length;
   if (/!\s*$/.test(t) && out.mean === 0) out.agree += 0.3;
   return out;
 }
@@ -54,13 +54,14 @@ export function matchChoice(s: GameState, text: string, choices: Choice[]): numb
   const tw = new Set(words(text));
   const tt = tones(text);
   let best = -1;
-  let bv = 0.9;
+  let bv = 1;
   choices.forEach((c, i) => {
     const cw = words(fmt(c.text, s));
     const overlap = cw.filter((w) => tw.has(w)).length;
     const ct = choiceTones(s, c);
     let score = overlap * 1.2;
-    for (const k of TONES) score += Math.min(tt[k], 2) * Math.min(ct[k], 2) * 0.8;
+    // A question alone says little about which answer you meant, so it barely counts.
+    for (const k of TONES) score += Math.min(tt[k], 2) * Math.min(ct[k], 2) * (k === "ask" ? 0.2 : 0.8);
     if (score > bv) ((bv = score), (best = i));
   });
   return best;

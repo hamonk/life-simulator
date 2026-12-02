@@ -155,6 +155,15 @@ describe("typed answers", () => {
     expect(matchChoice(s, "shut up loser", choices)).toBe(1);
     expect(matchChoice(s, "bye", choices)).toBe(2);
   });
+  it("matches a compliment in the talk menu, and doesn't force an unrelated question onto a choice", () => {
+    const t = newGame("Sam", "m", "freshman");
+    const hub = talkScene(t, "tyler", 0.5).nodes.start.choices!;
+    expect(hub[matchChoice(t, "you're awesome, thanks", hub)]?.text).toBe("Compliment them");
+    for (const n of CAST) for (const topic of n.topics) {
+      const cs = topic.replies.map((r) => C(r.text, [F(n.id, r.friend ?? 0, r.romance ?? 0, { kindness: r.kindness })], "x"));
+      expect(matchChoice(t, "what do you think about football?", cs), `${n.id}: ${topic.line}`).toBe(-1);
+    }
+  });
   it("answers anything else with an in-character line and a capped effect", () => {
     const a = freeReply(s, "ava", "what do you think about the gossip account?");
     expect(a.line.length).toBeGreaterThan(5);

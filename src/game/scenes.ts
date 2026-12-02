@@ -194,7 +194,6 @@ function hangoutScene(s: GameState, id: string): Scene {
 
 function dateScene(s: GameState, id: string): Scene {
   const c = n(id);
-  const r = rel(s, id);
   const already = s.dating === id;
   return scene("date", {
     start: N(id, already ? "Hey, you. I've been waiting all day for this." : "Hi. You look... really nice.", [
@@ -205,8 +204,11 @@ function dateScene(s: GameState, id: string): Scene {
     ...topicNodes(id, pick(c.topics, s.day + 1), "t", "end"),
     end: N("narrator", "The evening flies by. Before you know it, it's time to say goodnight.", [
       C("Hold their hand.", [F(id, 2, 5)], "e1"),
-      C("Kiss them on the cheek.", r.romance >= 35 ? [F(id, 2, 9)] : [F(id, -2, -3)], r.romance >= 35 ? "e2" : "e2b"),
-      C("Ask if they want to make it official.", !already && r.romance >= 45 ? [F(id, 5, 10), { date: id, log: `You and ${c.first} are officially together!` }] : [F(id, 0, already ? 2 : -4)], !already && r.romance >= 45 ? "e3" : already ? "e4" : "e3b"),
+      C("Kiss them on the cheek.", [F(id, 2, 9)], "e2", (st) => rel(st, id).romance >= 35),
+      C("Kiss them on the cheek.", [F(id, -2, -3)], "e2b", (st) => rel(st, id).romance < 35),
+      C("Ask if they want to make it official.", [F(id, 5, 10), { date: id, log: `You and ${c.first} are officially together!` }], "e3", (st) => st.dating !== id && rel(st, id).romance >= 45),
+      C("Ask if they want to make it official.", [F(id, 0, -4)], "e3b", (st) => st.dating !== id && rel(st, id).romance < 45),
+      C("Ask if they want to make it official.", [F(id, 0, 2)], "e4", (st) => st.dating === id),
       C("Just say goodnight.", [F(id, 2, 1)], "e5"),
     ]),
     e1: N(id, "*squeezes your hand* Text me when you get home?"),
@@ -242,7 +244,8 @@ function partyScene(s: GameState): Scene {
       C("Turn the music back on and keep dancing.", [S({ popularity: 5, drama: 4 })], "balcony"),
     ]),
     balcony: N(crush, "*finds you out on the back porch later* Hey. It's quieter out here.", [
-      C("Lean in and kiss them.", rel(s, crush).romance >= 35 ? [F(crush, 4, 12, { drama: 4, set: { kissed_at_party: crush } }), S({ log: `You kissed ${cn} at the party.` })] : [F(crush, -4, -4, { drama: 3 })], rel(s, crush).romance >= 35 ? "k1" : "k2"),
+      C("Lean in and kiss them.", [F(crush, 4, 12, { drama: 4, set: { kissed_at_party: crush } }), S({ log: `You kissed ${cn} at the party.` })], "k1", (st) => rel(st, crush).romance >= 35),
+      C("Lean in and kiss them.", [F(crush, -4, -4, { drama: 3 })], "k2", (st) => rel(st, crush).romance < 35),
       C("Talk until the party ends.", [F(crush, 6, 5)], "k3"),
       C("Head home early.", [], "k4"),
     ]),

@@ -51,7 +51,8 @@ function choiceTones(s: GameState, c: Choice): Record<Tone, number> {
 
 /** Index of the written choice that best matches what the player typed, or -1 if nothing is close. */
 export function matchChoice(s: GameState, text: string, choices: Choice[]): number {
-  const norm = (t: string) => t.toLowerCase().replace(/\*[^*]+\*/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  // Sentence breaks become "|" so a negation in one sentence can't cancel a name in the next.
+  const norm = (t: string) => t.toLowerCase().replace(/\*[^*]+\*/g, " ").replace(/[.!?;]+/g, " | ").replace(/[^a-z0-9|]+/g, " ").replace(/^[\s|]+|[\s|]+$/g, "").replace(/\s+/g, " ");
   const typed = norm(text);
   // A choice's own words inside what you typed count as picking it, unless you negated them ("no deal", "won't chicken out").
   let exact = -1;

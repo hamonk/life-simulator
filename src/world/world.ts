@@ -376,7 +376,7 @@ export class World {
         const w = this.renderer.domElement.clientWidth, h = this.renderer.domElement.clientHeight;
         const ang = Math.atan2(s.y - h / 2, s.x - w / 2);
         const top = Math.min(h / 2 - 20, w < 640 ? 150 : 110);
-        const rx = w / 2 - 40;
+        const rx = Math.cos(ang) > 0 ? w / 2 - 80 : w / 2 - 40;
         const ry = Math.sin(ang) < 0 ? h / 2 - top : h / 2 - 40;
         const k = Math.min(Math.abs(rx / Math.cos(ang)), Math.abs(ry / Math.sin(ang)));
         this.arrow.style.display = "block";

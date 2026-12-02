@@ -17,7 +17,6 @@ function fixMaterials(root: THREE.Object3D) {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     m.castShadow = true;
-    m.frustumCulled = false;
     const eye = /high-poly|low-poly/i.test(m.name);
     const fringe = /hair|eyebrow|eyelash/i.test(m.name) || /hair|short0|long0|bob|braid|ponytail|curly|side_do|bun/i.test(String((m.material as THREE.Material).name));
     for (const mat of ([] as THREE.Material[]).concat(m.material)) {
@@ -35,6 +34,16 @@ function fixMaterials(root: THREE.Object3D) {
       s.roughness = Math.max(s.roughness ?? 0.8, 0.55);
       s.metalness = 0;
     }
+  });
+}
+
+/** Skinned bounds come from the bind pose; pad them so walking/sitting limbs are never culled. */
+function padBounds(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    m.computeBoundingSphere();
+    m.boundingSphere!.radius += 0.4;
   });
 }
 
@@ -161,6 +170,7 @@ export function createPerson(id: string, look: Look): Human {
       root.add(inner);
       impl = anim;
       anim.setSitting(human.sitting);
+      padBounds(model);
     },
     undefined,
     () => {},

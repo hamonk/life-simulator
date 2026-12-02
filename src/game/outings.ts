@@ -1,4 +1,4 @@
-import { CAST, npcName } from "./cast";
+import { CAST, npc, npcName } from "./cast";
 import { flag, rel } from "./state";
 import type { GameState, Plan } from "./types";
 
@@ -58,7 +58,8 @@ export function outingFor(s: GameState, p: Plan): Outing | null {
       extras: { pool: "You dip your feet in the pool. Someone cannonballs. You're soaked." },
     };
   }
-  if ((p.kind === "hangout" || p.kind === "date") && p.npc) {
+  // Hangouts at the diner, arcade or field keep their own scene; only park hangouts and dates walk the park.
+  if (p.npc && (p.kind === "date" || (p.kind === "hangout" && npc(p.npc).hangout.bg === "park"))) {
     const name = npcName(p.npc);
     return {
       venue: "park",

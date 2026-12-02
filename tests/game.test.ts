@@ -234,5 +234,9 @@ describe("walkable outings", () => {
     expect(date.follow).toBe("riley");
     expect(outingFor(t, { kind: "party", npc: "riley", label: "Band", scene: "band" })).toBeNull();
     expect(outingFor(t, { kind: "home", label: "Go home" })).toBeNull();
+    for (const c of CAST) {
+      const o = outingFor(t, { kind: "hangout", npc: c.id, label: "Hang out" });
+      expect(!!o).toBe(c.hangout.bg === "park");
+    }
   });
 });

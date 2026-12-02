@@ -55,6 +55,7 @@ function toast(lines: string[]) {
 
 // ---------------- Screens ----------------
 function showTitle() {
+  endOuting();
   hud.classList.add("hidden");
   world.paused = true;
   const saved = load();
@@ -386,10 +387,14 @@ function outingDone() {
   const { plan } = outing;
   world.setMarker(null);
   play(afterScene(s, plan), () => {
-    outing = null;
-    world.leaveVenue();
+    endOuting();
     endDay();
   });
+}
+
+function endOuting() {
+  outing = null;
+  world.leaveVenue();
 }
 
 function outingInteract(i: Interact) {

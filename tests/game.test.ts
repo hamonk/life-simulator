@@ -177,6 +177,8 @@ describe("typed answers", () => {
     expect(matchChoice(t, "I'll sit here. Deal.", deal)).toBe(0);
     const dare = [C("Do it.", [F("jasmine", 3)], "a"), C("Chicken out.", [F("jasmine", -2)], "b")];
     expect(matchChoice(t, "I won't chicken out. Do it.", dare)).toBe(0);
+    const accuse = [C("Liam.", [F("liam", 0, 0, { set: { report_named: "liam" } })], "a"), C("Sophia.", [F("sophia", -10, 0, { set: { report_named: "sophia" } })], "b")];
+    expect(matchChoice(t, "Liam did it. It wasn't Sophia", accuse)).toBe(0);
     const date = [C("*Check your phone.*", [F("ava", -3, -3)], "a"), C("You look amazing tonight.", [F("ava", 2, 4)], "b")];
     expect(matchChoice(t, "😍", date)).toBe(1);
   });

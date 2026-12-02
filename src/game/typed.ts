@@ -61,7 +61,7 @@ export function matchChoice(s: GameState, text: string, choices: Choice[]): numb
     if (!ct || ct.length <= exactLen) return;
     const at = ` ${typed} `.indexOf(` ${ct} `);
     if (at < 0) return;
-    if (/\b(no|not|nah|never|don t|won t|can t|wouldn t)\s*$/.test(typed.slice(0, at))) return;
+    if (/\b(no|not|nah|never|\w+n t)\s*$/.test(typed.slice(0, at))) return;
     exact = i;
     exactLen = ct.length;
   });

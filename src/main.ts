@@ -47,6 +47,7 @@ function toast(lines: string[]) {
     box.appendChild(d);
     setTimeout(() => d.remove(), 3000);
   }
+  while (box.childElementCount > 4) box.firstElementChild!.remove();
 }
 
 // ---------------- Screens ----------------

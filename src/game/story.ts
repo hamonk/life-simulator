@@ -3,6 +3,8 @@ import { npc, npcName } from "./cast";
 import { flag, rel, topCrush } from "./state";
 import { currentPeriod } from "./schedule";
 import { C, F, N, S, scene } from "./dsl";
+import { arcOf } from "./arc";
+import { ARC_EVENTS } from "./arcs";
 
 const yearIntro: Record<string, string> = {
   freshman: "First day of high school. The building is huge, and everyone looks older than you.",
@@ -259,7 +261,7 @@ export const EVENTS: StoryEvent[] = [
     }),
   },
   {
-    id: "pa_d4_confess", at: "passing", phase: "p2", when: (s) => s.day >= 4 && !flag(s, "confessed") && !!topCrush(s, 24) && s.dating !== topCrush(s, 24),
+    id: "pa_d4_confess", arc: "any", at: "passing", phase: "p2", when: (s) => s.day >= 4 && !flag(s, "confessed") && !!topCrush(s, 24) && s.dating !== topCrush(s, 24),
     scene: (s) => {
       const c = topCrush(s, 24)!;
       return scene("pa_conf", {
@@ -324,7 +326,7 @@ export const EVENTS: StoryEvent[] = [
     },
   },
   {
-    id: "pa_d6_ask", at: "passing", phase: "lunch", when: (s) => s.day >= 6 && s.day <= 9 && !flag(s, "dance_date") && !flag(s, "dance_asked") && !!askerFor(s),
+    id: "pa_d6_ask", arc: "any", at: "passing", phase: "lunch", when: (s) => s.day >= 6 && s.day <= 9 && !flag(s, "dance_date") && !flag(s, "dance_asked") && !!askerFor(s),
     scene: (s) => {
       const a = askerFor(s)!;
       return scene("pa_ask", {
@@ -425,7 +427,7 @@ export const EVENTS: StoryEvent[] = [
     }),
   },
   {
-    id: "m_d10", at: "morning", when: onDay(10),
+    id: "m_d10", arc: "any", at: "morning", when: onDay(10),
     scene: (s) => scene("m_d10", {
       start: N("narrator", flag(s, "dance_date")
         ? `It's the day of the ${danceName(s)}. You're going with ${npcName(String(flag(s, "dance_date")))}. Butterflies all day.`
@@ -449,11 +451,16 @@ export function askerFor(s: GameState): string | null {
   return best;
 }
 
+export const ALL_EVENTS = (): StoryEvent[] => [...EVENTS, ...ARC_EVENTS];
+export const EVERY_SEMESTER = () => new Set(ALL_EVENTS().filter((e) => e.arc === "any").map((e) => e.id));
+
 export function findEvent(s: GameState, at: Trigger, ctx: EventCtx = {}): StoryEvent | null {
   const key = currentPeriod(s).key;
-  const list = EVENTS.filter(
+  const arc = arcOf(s);
+  const list = ALL_EVENTS().filter(
     (e) =>
       e.at === at &&
+      ((e.arc ?? "intro") === arc || e.arc === "any") &&
       !s.seen.includes(e.id) &&
       (!e.subject || e.subject === ctx.subject) &&
       (!e.phase || e.phase === key) &&

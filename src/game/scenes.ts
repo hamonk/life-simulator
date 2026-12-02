@@ -1,8 +1,8 @@
 import type { DNode, EventCtx, GameState, Plan, Scene } from "./types";
 import { CAST, npc, npcName, TEACHERS } from "./cast";
-import { flag, isFriday, rel, relStatus, YEARS } from "./state";
+import { flag, fresh, isFriday, markUsed, rel, relStatus, YEARS } from "./state";
 import { danceName } from "./story";
-import { topicNodes } from "./talk";
+import { nextTopic, topicNodes } from "./talk";
 import { C, F, N, S, pick, scene } from "./dsl";
 
 const teacherName = (id?: string) => TEACHERS.find((t) => t.id === id)?.name ?? "The teacher";
@@ -64,12 +64,22 @@ export function genericClass(s: GameState, ctx: EventCtx): Scene {
     a2: N(p, "My NOSE is not that big! *laughing*"),
     a3: N("t_okafor", "A self-portrait. Bold choice. I respect it."),
   };
-  const kind = seed % 4;
+  const kind = fresh(s, [0, 1, 2, 3].map((k) => (k + seed) % 4), (k) => `cls:${ctx.subject}:${k}`)!;
+  markUsed(s, `cls:${ctx.subject}:${kind}`);
   if (kind === 0 && ctx.subject && flavor[ctx.subject]) return scene("class", { start: flavor[ctx.subject], ...flavorEnds });
   if (kind === 1)
     return scene("class", {
       start: N(t, "Pair up with your neighbor and finish the worksheet. You have twenty minutes.", undefined, "q"),
-      ...topicNodes(p, pick(n(p).topics, seed), "q"),
+      ...topicFor(s, p, "q"),
+    });
+  if (kind === 2 && s.dating)
+    return scene("class", {
+      start: N("narrator", s.dating === p ? `${pn} slides you a note with a tiny doodle of the two of you. "Bored. Miss you. You're RIGHT there and I miss you."` : `${pn} slides you a note: "Okay, are you and ${npcName(s.dating)} actually serious?"`, [
+        C(s.dating === p ? "Draw a heart back." : "Write \"Very.\"", [F(s.dating, 1, 3)], "n4"),
+        C("Write \"Pay attention.\"", [F(p, -1)], "n3"),
+      ]),
+      n4: N(p, s.dating === p ? "*hides a huge smile behind their textbook*" : "*reads it* Ugh. Cute. Fine."),
+      n3: N(p, "Boring."),
     });
   if (kind === 2)
     return scene("class", {
@@ -96,7 +106,20 @@ export function genericClass(s: GameState, ctx: EventCtx): Scene {
 
 const n = (id: string) => npc(id);
 
+/** Next unused topic for this person (marked used when chosen), so lunch/hangout talk doesn't repeat what you already heard. */
+function topicFor(s: GameState, id: string, prefix: string, after?: string): Record<string, DNode> {
+  const t = nextTopic(s, id);
+  return t ? topicNodes(id, t.t, prefix, after, t.key) : topicNodes(id, pick(n(id).topics, s.day + s.phase), prefix, after);
+}
+
 export function genericLunch(s: GameState, members: string[], tableId: string): Scene {
+  const sc = lunchInner(s, members, tableId);
+  const st = sc.nodes[sc.start ?? "start"];
+  st.effects = [...(st.effects ?? []), { used: `table:${tableId}` }];
+  return sc;
+}
+
+function lunchInner(s: GameState, members: string[], tableId: string): Scene {
   const seed = s.day + s.phase;
   if (members.length === 0)
     return scene("lunch", {
@@ -141,7 +164,7 @@ export function genericLunch(s: GameState, members: string[], tableId: string): 
   };
   base.nodes = {
     start: N("narrator", intro[tableId] ?? "You sit down.", undefined, "t", [S(tableFx)]),
-    ...topicNodes(speaker, pick(n(speaker).topics, seed + 1), "t", "end"),
+    ...topicFor(s, speaker, "t", "end"),
     end: N("narrator", "The bell rings. Lunch is over."),
   };
   if (flag(s, "popular_deal") && tableId !== "popular") {
@@ -153,18 +176,21 @@ export function genericLunch(s: GameState, members: string[], tableId: string): 
 export function afterSchoolPlans(s: GameState): Plan[] {
   const plans: Plan[] = [];
   if (s.day % 10 === 0) plans.push({ kind: "dance", label: `Go to the ${danceName(s)}` });
-  if (s.day % 10 === 5 && flag(s, "invited_party")) plans.push({ kind: "party", label: "Go to Maddie's party" });
+  if (s.day % 10 === 5 && flag(s, "invited_party")) plans.push({ kind: "party", label: `Go to ${npcName(String(flag(s, "party_host") ?? "maddie"))}'s party` });
   if (isFriday(s) && s.day % 10 !== 0) plans.push({ kind: "game", label: "Friday night football game" });
   if (s.day % 10 !== 5 && s.day % 10 !== 0 && rel(s, "maddie").friend >= 30 && s.day % 3 === 0) plans.push({ kind: "party", label: "Small get-together at Maddie's" });
   plans.push(...s.plans);
   const clubs = CAST.filter((c) => c.club && rel(s, c.id).friend >= 0);
   const club = pick(clubs, s.day);
   if (club) plans.push({ kind: "club", npc: club.id, label: `Join ${club.first} at ${club.club!.name}` });
+  if (s.quests?.band === "active" && s.day % 10 === 9 && ["band_drummer", "band_flyer", "band_room"].every((k) => flag(s, k)))
+    plans.unshift({ kind: "party", npc: "riley", label: "Play Battle of the Bands with Riley", scene: "band" });
   plans.push({ kind: "home", label: "Head home" });
   return plans;
 }
 
 export function afterScene(s: GameState, p: Plan): Scene {
+  if (p.scene === "band") return bandScene(s);
   switch (p.kind) {
     case "hangout": return hangoutScene(s, p.npc!);
     case "date": return dateScene(s, p.npc!);
@@ -180,7 +206,7 @@ function hangoutScene(s: GameState, id: string): Scene {
   const c = n(id);
   return scene("hang", {
     start: N("narrator", `You meet ${c.first} at ${c.hangout.place}.`, undefined, "t"),
-    ...topicNodes(id, pick(c.topics, s.day + 2), "t", "deep"),
+    ...topicFor(s, id, "t", "deep"),
     deep: N(id, "This is nice. I don't really get to just... hang out like this.", [
       C("Open up about something personal.", [F(id, 9, 2)], "d1"),
       C("Keep it light and make them laugh.", [F(id, 5, 1)], "d2"),
@@ -201,7 +227,7 @@ function dateScene(s: GameState, id: string): Scene {
       C("*nervous laugh* I almost wore my pajamas.", [F(id, 3, 3)], "t"),
       C("*check your phone*", [F(id, -3, -6)], "t"),
     ]),
-    ...topicNodes(id, pick(c.topics, s.day + 1), "t", "end"),
+    ...topicFor(s, id, "t", "end"),
     end: N("narrator", "The evening flies by. Before you know it, it's time to say goodnight.", [
       C("Hold their hand.", [F(id, 2, 5)], "e1"),
       C("Kiss them on the cheek.", [F(id, 2, 9)], "e2", (st) => rel(st, id).romance >= 35),
@@ -226,8 +252,8 @@ function partyScene(s: GameState): Scene {
   const cn = npcName(crush);
   const enemy = rel(s, "maddie").friend <= -20 ? "maddie" : rel(s, "jasmine").friend <= -20 ? "jasmine" : null;
   return scene("party", {
-    start: N("narrator", "Music is shaking the windows. Half the school is crammed into Maddie's living room.", undefined, "tod"),
-    tod: N("jasmine", "Truth or dare! {name}, you're up. Truth: who do you have a crush on?", [
+    start: N("narrator", `Music is shaking the windows. Half the school is crammed into ${npcName(String(flag(s, "party_host") ?? "maddie"))}'s place.`, undefined, "tod"),
+    tod: N("jasmine", s.dating ? `Truth or dare! {name}, you're up. Truth: what's the most embarrassing thing ${cn} does when nobody's looking?` : "Truth or dare! {name}, you're up. Truth: who do you have a crush on?", [
       C(`"${cn}."`, [F(crush, 3, 8, { drama: 5, popularity: 2 })], "t1"),
       C("Lie and name someone random.", [S({ drama: 3 })], "t2"),
       C("\"Dare.\"", [S({ popularity: 2 })], "t3"),
@@ -273,6 +299,7 @@ function gameScene(s: GameState): Scene {
 
 function clubScene(s: GameState, id: string): Scene {
   const c = n(id);
+  markUsed(s, `club:${id}`);
   return scene("club", {
     start: N(id, `You came to ${c.club!.name}! Okay, grab a spot. We're short-handed today.`, [
       C("Throw yourself into it.", [F(id, 6, 0, { grades: 1 })], "a"),
@@ -361,3 +388,17 @@ export function futureLines(s: GameState): string[] {
 
 export const nextYear = (s: GameState) => YEARS[YEARS.indexOf(s.year) + 1] ?? null;
 export const statusSummary = (s: GameState) => CAST.map((c) => ({ id: c.id, status: relStatus(s, c.id) }));
+
+function bandScene(s: GameState): Scene {
+  return scene("band", {
+    start: N("narrator", "The gym is packed. Chloe's flyers are everywhere. Marcus spins a drumstick and drops it. Riley is shaking backstage.", [
+      C("\"Hey. Look at me. You were born for this.\"", [F("riley", 6, 3)], "a"),
+      C("Push Riley onstage before they can run.", [F("riley", 2, 0, { drama: 1 })], "a"),
+    ]),
+    a: N("riley", "*first chord rings out* ...This next one's called \"Hallways.\"", undefined, "b"),
+    b: N("narrator", "The crowd goes silent, then completely loses it. Even Coach Dunn is nodding along. Riley finds you in the crowd during the last chorus.", [
+      C("Scream louder than anyone.", [F("riley", 5, 2, { popularity: 3, set: { band_played: true }, log: "Riley's band won Battle of the Bands." })], "c"),
+    ]),
+    c: N("riley", "*runs off stage and hugs you so hard you both almost fall* WE DID IT. YOU did it."),
+  }, "party", "Battle of the Bands");
+}

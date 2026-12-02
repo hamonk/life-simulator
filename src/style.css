@@ -109,3 +109,13 @@ h1.logo { font-size: clamp(48px, 10vw, 96px); margin: 0; letter-spacing: 0.04em;
 
 body.overlay #hud, body.overlay #labels { display: none; }
 body.overlay #toasts { bottom: auto; top: 70px; }
+
+.objective .quest { display: block; font-size: 12px; font-weight: 500; opacity: .9; margin-top: 3px; color: #ffe08a; }
+form.typed { display: flex; gap: 6px; margin-top: 8px; }
+form.typed input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: inherit; font: inherit; }
+form.typed .choice { flex: 0 0 auto; margin: 0; }
+.quest-card { background: rgba(255,255,255,.06); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.quest-card.done { opacity: .7; } .quest-card.failed { opacity: .5; }
+.quest-card .qs { font-size: 12px; opacity: .75; margin-left: 6px; }
+.quest-card ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+.quest-card li.ok { text-decoration: line-through; opacity: .6; }

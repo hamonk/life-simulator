@@ -17,6 +17,7 @@ interface Actor {
   wait: number;
   seat: Seat | null;
   active: boolean;
+  stuck?: number;
 }
 
 const R = 0.28;
@@ -243,6 +244,7 @@ export class World {
       this.venues.set(id, v);
     }
     this.hideAll();
+    v.reset?.();
     this.venue = v;
     const sky = v.night ? 0x0d1424 : 0xbcd3e6;
     (this.scene.background as THREE.Color).setHex(sky);
@@ -341,6 +343,8 @@ export class World {
           const q = pr.position;
           a.home = { x: q.x, z: q.z };
           const d = Math.hypot(q.x - a.h.root.position.x, q.z - a.h.root.position.z);
+          if ((d > 5 || (a.stuck ?? 0) > 0.8) && !this.blocked(q.x + 0.9, q.z + 0.4, this.venue?.colliders ?? this.school.colliders))
+            (a.h.root.position.set(q.x + 0.9, q.y, q.z + 0.4), (a.stuck = 0));
           a.target = d > 1.6 ? { x: q.x + 0.9, z: q.z + 0.4 } : null;
           a.wait = Infinity;
         }
@@ -355,7 +359,9 @@ export class World {
             sp = a.id === this.follower ? 3 : 1.1;
             const before = q.clone();
             this.move(a.h.root, (dx / d) * sp * dt, (dz / d) * sp * dt);
-            if (before.distanceTo(q) < 1e-4) a.target = null;
+            const stuck = before.distanceTo(q) < 1e-4;
+            if (a.id === this.follower) a.stuck = stuck ? (a.stuck ?? 0) + dt : 0;
+            if (stuck) a.target = null;
             a.h.root.rotation.y = Math.atan2(dx, dz);
           }
         } else if ((a.wait -= dt) <= 0) {

@@ -21,6 +21,8 @@ export interface Venue {
   update(dt: number, t: number): void;
   /** Plays a scripted moment (e.g. "touchdown"); returns its length in seconds. */
   play(name: string): number;
+  /** Puts scripted moments back to their start for a new visit. */
+  reset?(): void;
   /** Where the camera should look during a scripted moment. */
   camFocus: { x: number; z: number; zoom: number } | null;
 }
@@ -208,6 +210,12 @@ export function buildStadium(scene: THREE.Scene, ox = 220): Venue {
       const carrier = players[2].o.position;
       ball.position.set(carrier.x + 0.25, 1, carrier.z);
       if (td > 3 && score.home < 27) ((score.home = 27), drawBoard());
+    },
+    reset() {
+      tdT = -1;
+      v.camFocus = null;
+      score.home = 21;
+      drawBoard();
     },
     play(name) {
       if (name !== "touchdown") return 0;
